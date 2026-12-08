@@ -19,6 +19,9 @@
   header .grow { flex: 1; }
   #status { color: var(--muted); font-size: 13px; }
   main { max-width: 1340px; margin: 0 auto; padding: 14px 16px 30px; }
+  .crosslink { margin: 0 2px 10px; color: var(--muted); font-size: 13px; }
+  .crosslink a { color: var(--ink); text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
+  .crosslink a:hover { color: var(--accent); }
   #stage { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
   canvas { display: block; width: 100%; height: auto; }
   .controls { margin-top: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 6px;
@@ -57,6 +60,10 @@
 </header>
 
 <main>
+  <p class="crosslink">
+    Data: Hoffmann et al. 2026, <a href="https://doi.org/10.48550/arXiv.2605.01117">arXiv:2605.01117</a>
+    · Used in the <a href="https://jaimecaballero.com/diffa-web-web/">DIFFER research-groups banner demo</a> →
+  </p>
   <div id="stage"><canvas id="fig" width="1260" height="760"></canvas></div>
 
   <div class="controls">
