@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gkeyll Turbulence Movie</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("fonts/IBMPlexMono-Light.ttf"); font-weight: 300; }
+  @font-face { font-family: "Plex"; src: url("fonts/IBMPlexMono-Regular.ttf"); font-weight: 400; }
+  :root {
+    --bg: #f3f2ee; --card: #ffffff; --ink: #2b2b2b; --muted: #7a7a7a; --line: #dcdad4;
+    --accent: #c4522f; --accent-ink: #ffffff; --soft: #efeeea;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 300 14px/1.4 "Plex", ui-monospace, Menlo, monospace; }
+  header { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 12px 18px;
+           border-bottom: 1px solid var(--line); background: var(--card); }
+  header h1 { font-size: 15px; font-weight: 400; margin: 0 12px 0 0; letter-spacing: .02em; }
+  header .grow { flex: 1; }
+  #status { color: var(--muted); font-size: 13px; }
+  main { max-width: 1340px; margin: 0 auto; padding: 14px 16px 30px; }
+  #stage { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+  canvas { display: block; width: 100%; height: auto; }
+  .controls { margin-top: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+              padding: 12px 14px; display: grid; gap: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+  .group { display: flex; gap: 8px; align-items: center; }
+  .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--soft); color: var(--ink);
+           border-radius: 4px; padding: 5px 10px; cursor: pointer; min-width: 34px; }
+  button:hover { border-color: #b9b6ae; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); min-width: 84px; }
+  button.rec { border-color: #b33; color: #b33; }
+  button.rec.on { background: #b33; color: #fff; }
+  select, input[type=number] { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px;
+                               background: #fff; color: var(--ink); }
+  input[type=number] { width: 78px; }
+  input[type=range] { accent-color: var(--accent); }
+  #frame { flex: 1; min-width: 240px; }
+  .readout { font-variant-numeric: tabular-nums; min-width: 230px; }
+  .hint { color: var(--muted); font-size: 12px; }
+  kbd { font: inherit; font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px;
+        padding: 0 4px; background: #fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1d1d1c; --card: #262625; --ink: #e8e6e1; --muted: #9b998f; --line: #3a3936; --soft: #302f2d; }
+    select, input[type=number], kbd { background: #1f1f1e; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Gkeyll turbulence movie</h1>
+  <div class="group"><span class="label">Run</span><select id="run"></select></div>
+  <div class="group"><span class="label">Quantity</span><select id="quantity"></select></div>
+  <div class="grow"></div>
+  <span id="status">loading…</span>
+</header>
+
+<main>
+  <div id="stage"><canvas id="fig" width="1260" height="760"></canvas></div>
+
+  <div class="controls">
+    <div class="row">
+      <div class="group">
+        <button id="toIn"  title="Go to in point (Home)">⏮</button>
+        <button id="back"  title="Step back (←, shift = 10)">◀︎</button>
+        <button id="play"  class="primary" title="Play / pause (space)">▶ Play</button>
+        <button id="fwd"   title="Step forward (→, shift = 10)">▶︎</button>
+        <button id="toOut" title="Go to out point (End)">⏭</button>
+      </div>
+      <input id="frame" type="range" min="0" max="0" value="0" step="1" aria-label="Frame">
+      <span id="frameReadout" class="readout"></span>
+    </div>
+
+    <div class="row">
+      <div class="group"><span class="label">Speed</span>
+        <input id="fps" type="range" min="1" max="60" value="15" step="1" aria-label="Frames per second">
+        <input id="fpsNum" type="number" min="1" max="60" value="15" step="1"> <span class="hint">frames/s</span></div>
+      <div class="group"><span class="label">Every</span>
+        <select id="stride"><option>1</option><option>2</option><option>4</option><option>8</option></select>
+        <span class="hint">frame(s)</span></div>
+      <span id="speedReadout" class="hint"></span>
+      <label class="group"><input id="loop" type="checkbox" checked> loop</label>
+    </div>
+
+    <div class="row">
+      <div class="group"><span class="label">In</span><input id="inK" type="number" min="0" value="0">
+        <button id="setIn" title="Set in point to current frame ([)">set</button></div>
+      <div class="group"><span class="label">Out</span><input id="outK" type="number" min="0" value="0">
+        <button id="setOut" title="Set out point to current frame (])">set</button></div>
+      <span id="rangeReadout" class="hint"></span>
+    </div>
+
+    <div class="row">
+      <div class="group"><span class="label">Colour limit ±</span>
+        <input id="vmax" type="range" min="0.05" max="2" value="0.5" step="0.05">
+        <input id="vmaxNum" type="number" min="0.01" step="0.05" value="0.5"></div>
+      <div class="group"><span class="label">Colormap</span><select id="cmap"></select></div>
+      <label class="group"><input id="showLCFS" type="checkbox" checked> LCFS</label>
+      <label class="group"><input id="showTitle" type="checkbox" checked> time stamp</label>
+    </div>
+
+    <div class="row">
+      <button id="record" class="rec" title="Record the in→out range at the current speed to a video file">● Record in → out</button>
+      <button id="png" title="Save the current frame as PNG">Save PNG</button>
+      <span id="recReadout" class="hint"></span>
+    </div>
+
+    <div class="hint">Keys: <kbd>space</kbd> play/pause · <kbd>←</kbd>/<kbd>→</kbd> step (<kbd>shift</kbd> ×10) ·
+      <kbd>[</kbd>/<kbd>]</kbd> set in/out · <kbd>Home</kbd>/<kbd>End</kbd> go to in/out · <kbd>L</kbd> loop</div>
+  </div>
+</main>
+
+<script>
+"use strict";
+const NODATA = -32768;
+const INK = "#808080", LCFS = "#000000", EDGE = "#5f5f5f";
+const FONT = '300 15px "Plex", ui-monospace, Menlo, monospace';
+const FONT_SUB = '300 11px "Plex", ui-monospace, Menlo, monospace';
+const FONT_TITLE = '400 16px "Plex", ui-monospace, Menlo, monospace';
+const $ = id => document.getElementById(id);
+const cv = $("fig"), ctx = cv.getContext("2d");
+
+const S = { runs: [], run: null, meta: null, idx: null, cmaps: null, lut: null, q: null, data: {},
+            k: 0, playing: false, fps: 15, stride: 1, loop: true, inK: 0, outK: 0, vmax: 0.5,
+            showLCFS: true, showTitle: true, recording: false, recorder: null };
+let L = null, rzCanvas, rzCtx, rzImg, xyCanvas, xyCtx, xyImg, cbCanvas;
+
+// ------------------------------------------------------------------ loading
+function setStatus(t) { $("status").textContent = t; }
+async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + ": " + r.status); return r.json(); }
+async function getBin(url, Type) { const r = await fetch(url); if (!r.ok) throw new Error(url + ": " + r.status);
+  return new Type(await r.arrayBuffer()); }
+
+async function loadRun(run) {
+  if (S.recording) stopRecording();
+  pause();
+  S.run = run; S.data = {};
+  setStatus("loading geometry…");
+  S.meta = await getJSON(`../data/${run}/meta.json`);
+  S.idx = await getBin(`../data/${run}/rz_index.i32`, Int32Array);
+  const qsel = $("quantity"); qsel.innerHTML = "";
+  for (const [q, m] of Object.entries(S.meta.quantities)) qsel.add(new Option(m.title, q));
+  const nf = S.meta.frames.length;
+  $("frame").max = nf - 1; $("inK").max = $("outK").max = nf - 1;
+  S.inK = 0; S.outK = nf - 1; S.k = Math.min(S.k, nf - 1);
+  buildLayout();
+  await setQuantity(qsel.value);
+  updateRangeUI();
+}
+
+async function setQuantity(q) {
+  if (S.recording) stopRecording();
+  pause();
+  S.q = q;
+  const m = S.meta.quantities[q];
+  if (!S.data[q]) {
+    const nf = S.meta.frames.length;
+    const mb = (nf * (S.meta.rz.nx * S.meta.rz.nz + S.meta.xy.nx * S.meta.xy.ny) * 2 / 1e6).toFixed(0);
+    setStatus(`loading ${m.title.toLowerCase()} (${mb} MB)…`);
+    const [rz, xy] = await Promise.all([getBin(`../data/${S.run}/${q}_rz.i16`, Int16Array),
+                                        getBin(`../data/${S.run}/${q}_xy.i16`, Int16Array)]);
+    S.data[q] = { rz, xy };
+  }
+  const isField = q === "field";
+  const vs = $("vmax");
+  if (isField) { vs.min = 1; vs.max = Math.max(10, Math.ceil(m.scale * 32000)); vs.step = 1; }
+  else { vs.min = 0.05; vs.max = 2; vs.step = 0.05; }
+  setVmax(m.vmax_default);
+  setStatus(`${S.meta.run} · ${S.meta.frames.length} frames`);
+  render();
+}
+
+// ------------------------------------------------------------------ layout & drawing helpers
+function buildLayout() {
+  const m = S.meta, H = m.rz.H, top = 64, bottom = 80, left = 92, gap = 116;
+  const xr = [m.xy.x_cm[0], m.xy.x_cm[m.xy.x_cm.length - 1]];
+  const yr = [m.xy.y_cm[0], m.xy.y_cm[m.xy.y_cm.length - 1]];
+  const xyW = Math.round(H * (xr[1] - xr[0]) / (yr[1] - yr[0]));
+  const rz = { x: left, y: top, w: m.rz.W, h: H };
+  const xy = { x: left + m.rz.W + gap, y: top, w: xyW, h: H };
+  const cb = { x: xy.x + xyW + 26, y: top + Math.round(0.12 * H), w: 18, h: Math.round(0.76 * H) };
+  cv.width = 2 * Math.ceil((cb.x + cb.w + 118) / 2);          // even sizes for video encoders
+  cv.height = 2 * Math.ceil((top + H + bottom) / 2);
+  L = { rz, xy, cb, xr, yr };
+  rzCanvas = new OffscreenCanvas(m.rz.W, m.rz.H); rzCtx = rzCanvas.getContext("2d");
+  rzImg = rzCtx.createImageData(m.rz.W, m.rz.H);
+  xyCanvas = new OffscreenCanvas(m.xy.nx, m.xy.ny); xyCtx = xyCanvas.getContext("2d");
+  xyImg = xyCtx.createImageData(m.xy.nx, m.xy.ny);
+}
+
+function setColormap(name) {
+  const t = S.cmaps[name], lut = new Uint8Array(768);
+  t.forEach((c, i) => { lut[3 * i] = c[0]; lut[3 * i + 1] = c[1]; lut[3 * i + 2] = c[2]; });
+  S.lut = lut;
+  cbCanvas = new OffscreenCanvas(1, 256);
+  const c = cbCanvas.getContext("2d"), im = c.createImageData(1, 256);
+  for (let i = 0; i < 256; i++) { const j = 255 - i;
+    im.data[4 * i] = lut[3 * j]; im.data[4 * i + 1] = lut[3 * j + 1]; im.data[4 * i + 2] = lut[3 * j + 2]; im.data[4 * i + 3] = 255; }
+  c.putImageData(im, 0, 0);
+}
+
+// rich text: parts = [[text, 0|1]] where 1 = subscript
+function richWidth(parts) { let w = 0;
+  for (const [t, s] of parts) { ctx.font = s ? FONT_SUB : FONT; w += ctx.measureText(t).width; } return w; }
+function drawRich(parts, x, y, align = "left") {
+  let w = richWidth(parts); let cx = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
+  ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+  for (const [t, s] of parts) { ctx.font = s ? FONT_SUB : FONT; ctx.fillText(t, cx, y + (s ? 4 : 0));
+    cx += ctx.measureText(t).width; }
+}
+const fmt = (v, dec) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(dec);
+function ticks(lo, hi, step) { const out = []; for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10)); return out; }
+function niceStep(vmax) { for (const s of [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 500]) if (vmax / s <= 3.01) return s; return 1000; }
+
+function axes(r, xr, yr, xstep, ystep, xdec, ydec, xlab, ylab) {
+  ctx.strokeStyle = INK; ctx.fillStyle = INK; ctx.lineWidth = 1;
+  ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w, r.h);
+  const X = v => r.x + (v - xr[0]) / (xr[1] - xr[0]) * r.w, Y = v => r.y + r.h - (v - yr[0]) / (yr[1] - yr[0]) * r.h;
+  ctx.font = FONT; ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (const v of ticks(xr[0], xr[1], xstep)) { const x = Math.round(X(v)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(x, r.y + r.h); ctx.lineTo(x, r.y + r.h - 6); ctx.moveTo(x, r.y); ctx.lineTo(x, r.y + 6); ctx.stroke();
+    ctx.fillText(fmt(v, xdec), x, r.y + r.h + 8); }
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (const v of ticks(yr[0], yr[1], ystep)) { const y = Math.round(Y(v)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(r.x, y); ctx.lineTo(r.x + 6, y); ctx.moveTo(r.x + r.w, y); ctx.lineTo(r.x + r.w - 6, y); ctx.stroke();
+    ctx.fillText(fmt(v, ydec), r.x - 8, y); }
+  drawRich(xlab, r.x + r.w / 2, r.y + r.h + 48, "center");
+  ctx.save(); ctx.translate(r.x - 62, r.y + r.h / 2); ctx.rotate(-Math.PI / 2);
+  ctx.translate(-(r.x - 62), -(r.y + r.h / 2)); drawRich(ylab, r.x - 62, r.y + r.h / 2, "center"); ctx.restore();
+  return { X, Y };
+}
+
+function qLabel(q) {
+  if (q === "field") return [["δφ [V]", 0]];
+  const s = q.startsWith("elc") ? "e" : "i";
+  return [["δn", 0], [s, 1], [" / ⟨n", 0], [s, 1], ["⟩", 0], ["y", 1]];
+}
+
+// ------------------------------------------------------------------ render one frame
+function render() {
+  const m = S.meta, d = S.data[S.q]; if (!m || !d || !L) return;
+  const k = S.k, sc = m.quantities[S.q].scale, vmax = S.vmax, lut = S.lut, f = 255 / (2 * vmax);
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, cv.width, cv.height);
+
+  // poloidal panel: pixel -> cell map, then colour lookup
+  const nc = m.rz.nx * m.rz.nz, off = k * nc, idx = S.idx, px = rzImg.data, rz = d.rz;
+  for (let p = 0, o = 0; p < idx.length; p++, o += 4) {
+    const c = idx[p];
+    if (c < 0) { px[o + 3] = 0; continue; }
+    const raw = rz[off + c];
+    if (raw === NODATA) { px[o] = px[o + 1] = px[o + 2] = 210; px[o + 3] = 255; continue; }
+    let t = (raw * sc + vmax) * f; t = t < 0 ? 0 : t > 255 ? 255 : t | 0;
+    px[o] = lut[3 * t]; px[o + 1] = lut[3 * t + 1]; px[o + 2] = lut[3 * t + 2]; px[o + 3] = 255;
+  }
+  rzCtx.putImageData(rzImg, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(rzCanvas, L.rz.x, L.rz.y);
+
+  // outboard-midplane panel (x right, y up)
+  const nx = m.xy.nx, ny = m.xy.ny, xo = k * nx * ny, xp = xyImg.data, xy = d.xy;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+    const raw = xy[xo + i * ny + j], o = 4 * ((ny - 1 - j) * nx + i);
+    if (raw === NODATA) { xp[o] = xp[o + 1] = xp[o + 2] = 210; xp[o + 3] = 255; continue; }
+    let t = (raw * sc + vmax) * f; t = t < 0 ? 0 : t > 255 ? 255 : t | 0;
+    xp[o] = lut[3 * t]; xp[o + 1] = lut[3 * t + 1]; xp[o + 2] = lut[3 * t + 2]; xp[o + 3] = 255;
+  }
+  xyCtx.putImageData(xyImg, 0, 0);
+  ctx.drawImage(xyCanvas, 0, 0, nx, ny, L.xy.x, L.xy.y, L.xy.w, L.xy.h);
+  ctx.imageSmoothingEnabled = true;
+
+  // poloidal axes, LCFS and box edges
+  const g = m.rz, dpx = (g.z1 - g.z0) / g.H;
+  const RX = R => L.rz.x + (R - g.r0) / dpx, ZY = Z => L.rz.y + (g.z1 - Z) / dpx;
+  const curve = (c, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath();
+    c[0].forEach((R, i) => i ? ctx.lineTo(RX(R), ZY(c[1][i])) : ctx.moveTo(RX(R), ZY(c[1][i]))); ctx.stroke(); };
+  curve(g.inner, EDGE, 0.7); curve(g.outer, EDGE, 0.7);
+  if (S.showLCFS) curve(g.lcfs, LCFS, 1.4);
+  axes(L.rz, [g.r0, g.r1], [g.z0, g.z1], 0.2, 0.2, 1, 1, [["R [m]", 0]], [["Z [m]", 0]]);
+
+  const A = axes(L.xy, L.xr, L.yr, 4, 4, 0, 0, [["x − x", 0], ["LCFS", 1], [" [cm]", 0]], [["y [cm]", 0]]);
+  if (S.showLCFS) { ctx.strokeStyle = LCFS; ctx.lineWidth = 1.4; const x0 = Math.round(A.X(0)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(x0, L.xy.y); ctx.lineTo(x0, L.xy.y + L.xy.h); ctx.stroke(); }
+
+  // panel titles (as Fig. 2)
+  ctx.fillStyle = INK; ctx.font = FONT; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  ctx.fillText("poloidal cut", L.rz.x + L.rz.w / 2, L.rz.y - 10);
+  ctx.fillText("outboard midplane", L.xy.x + L.xy.w / 2, L.xy.y - 10);
+
+  // colour bar
+  const cb = L.cb;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(cbCanvas, 0, 0, 1, 256, cb.x, cb.y, cb.w, cb.h);
+  ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.strokeRect(cb.x + 0.5, cb.y + 0.5, cb.w, cb.h);
+  const step = niceStep(vmax), dec = step < 0.1 ? 2 : step < 1 ? 1 : 0;
+  ctx.font = FONT; ctx.fillStyle = INK; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  for (const v of ticks(-vmax, vmax, step)) { const y = Math.round(cb.y + cb.h * (1 - (v + vmax) / (2 * vmax))) + 0.5;
+    ctx.beginPath(); ctx.moveTo(cb.x + cb.w, y); ctx.lineTo(cb.x + cb.w - 5, y); ctx.stroke();
+    ctx.fillText(fmt(v, dec), cb.x + cb.w + 8, y); }
+  ctx.save(); const lx = cb.x + cb.w + 86, ly = cb.y + cb.h / 2;
+  ctx.translate(lx, ly); ctx.rotate(-Math.PI / 2); ctx.translate(-lx, -ly);
+  drawRich(qLabel(S.q), lx, ly, "center"); ctx.restore();
+
+  // time stamp
+  if (S.showTitle) {
+    ctx.fillStyle = "#3a3a3a"; ctx.font = FONT_TITLE; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillText(`t = ${m.times_ms[k].toFixed(4)} ms`, L.rz.x, 26);
+    ctx.fillStyle = INK; ctx.font = FONT; ctx.textAlign = "right";
+    const tag = (m.kappa != null ? `TCV κ=${m.kappa}, δ=${String(m.delta).replace("-", "−")}` : m.run);
+    ctx.fillText(`${tag} · 3D2V Gkeyll · frame ${m.frames[k]}`, cv.width - 20, 26);
+  }
+  updateFrameUI();
+}
+
+// ------------------------------------------------------------------ playback
+let lastTs = 0, acc = 0;
+function tick(ts) {
+  if (!S.playing) return;
+  if (!lastTs) lastTs = ts;
+  acc += ts - lastTs; lastTs = ts;
+  const dt = 1000 / S.fps;
+  if (acc >= dt) { acc = acc > 3 * dt ? 0 : acc - dt; if (!advance(S.stride)) return; render(); }
+  requestAnimationFrame(tick);
+}
+function advance(n) {
+  let k = S.k + n;
+  if (k > S.outK) {
+    if (S.recording) { stopRecording(); return false; }
+    if (!S.loop) { S.k = S.outK; render(); pause(); return false; }
+    k = S.inK;
+  }
+  S.k = k; return true;
+}
+function play() {
+  if (S.playing) return;
+  if (S.k < S.inK || S.k >= S.outK) S.k = S.inK;
+  S.playing = true; lastTs = 0; acc = 0; $("play").textContent = "❚❚ Pause"; render(); requestAnimationFrame(tick);
+}
+function pause() { S.playing = false; $("play").textContent = "▶ Play"; }
+function step(n) { pause(); S.k = Math.max(0, Math.min(S.meta.frames.length - 1, S.k + n)); render(); }
+
+// ------------------------------------------------------------------ recording
+function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+function startRecording() {
+  if (S.recording) { stopRecording(); return; }
+  const types = ["video/mp4;codecs=avc1.640028", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
+  const mime = types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+  if (!mime) { $("recReadout").textContent = "This browser cannot record video (try Chrome or Safari)."; return; }
+  pause(); S.k = S.inK; render();
+  const stream = cv.captureStream(S.fps);
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 16e6 });
+  const chunks = [];
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = () => {
+    const ext = mime.startsWith("video/mp4") ? "mp4" : "webm", f = S.meta.frames;
+    download(new Blob(chunks, { type: mime }),
+             `${S.meta.run}_${S.q}_f${f[S.inK]}-${f[S.outK]}_${S.fps}fps_x${S.stride}.${ext}`);
+    $("recReadout").textContent = `saved .${ext} (${(chunks.reduce((s, c) => s + c.size, 0) / 1e6).toFixed(1)} MB)`;
+  };
+  S.recorder = rec; S.recording = true; $("record").classList.add("on"); $("record").textContent = "■ Stop recording";
+  $("recReadout").textContent = `recording ${mime.split(";")[0]} at ${S.fps} frames/s…`;
+  rec.start(250);
+  setTimeout(play, 120);
+}
+function stopRecording() {
+  S.recording = false; pause();
+  if (S.recorder && S.recorder.state !== "inactive") setTimeout(() => S.recorder.stop(), 150);
+  $("record").classList.remove("on"); $("record").textContent = "● Record in → out";
+}
+
+// ------------------------------------------------------------------ UI sync
+function frameDt() { const t = S.meta.times_ms; return t.length > 1 ? (t[t.length - 1] - t[0]) / (t.length - 1) : 0.002; }
+function updateFrameUI() {
+  $("frame").value = S.k;
+  $("frameReadout").textContent = `frame ${S.meta.frames[S.k]} · t = ${S.meta.times_ms[S.k].toFixed(4)} ms`;
+}
+function updateSpeedUI() {
+  const dt = frameDt() * S.stride;                                   // ms of plasma time per shown frame
+  const secPerMs = (1 / dt) / S.fps;
+  $("speedReadout").textContent = `1 ms of plasma time plays in ${secPerMs.toFixed(secPerMs < 10 ? 1 : 0)} s` +
+    `  (${(dt * 1e3).toFixed(1)} µs per frame)`;
+}
+function updateRangeUI() {
+  $("inK").value = S.inK; $("outK").value = S.outK;
+  const t = S.meta.times_ms, n = Math.floor((S.outK - S.inK) / S.stride) + 1;
+  $("rangeReadout").textContent = `${t[S.inK].toFixed(3)} → ${t[S.outK].toFixed(3)} ms · ${n} frames · ` +
+    `${(n / S.fps).toFixed(1)} s of video at ${S.fps} frames/s`;
+  updateSpeedUI();
+}
+function setVmax(v) { S.vmax = +v; $("vmax").value = v; $("vmaxNum").value = v; render(); }
+function setFps(v) { S.fps = Math.max(1, Math.min(60, +v || 15)); $("fps").value = S.fps; $("fpsNum").value = S.fps; updateRangeUI(); }
+
+$("play").onclick = () => S.playing ? pause() : play();
+$("back").onclick = e => step(-1); $("fwd").onclick = e => step(1);
+$("toIn").onclick = () => { pause(); S.k = S.inK; render(); };
+$("toOut").onclick = () => { pause(); S.k = S.outK; render(); };
+$("frame").oninput = e => { pause(); S.k = +e.target.value; render(); };
+$("fps").oninput = e => setFps(e.target.value); $("fpsNum").onchange = e => setFps(e.target.value);
+$("stride").onchange = e => { S.stride = +e.target.value; updateRangeUI(); };
+$("loop").onchange = e => S.loop = e.target.checked;
+$("setIn").onclick = () => { S.inK = Math.min(S.k, S.outK); updateRangeUI(); };
+$("setOut").onclick = () => { S.outK = Math.max(S.k, S.inK); updateRangeUI(); };
+$("inK").onchange = e => { S.inK = Math.max(0, Math.min(+e.target.value, S.outK)); updateRangeUI(); };
+$("outK").onchange = e => { S.outK = Math.min(S.meta.frames.length - 1, Math.max(+e.target.value, S.inK)); updateRangeUI(); };
+$("vmax").oninput = e => setVmax(e.target.value); $("vmaxNum").onchange = e => setVmax(e.target.value);
+$("cmap").onchange = e => { setColormap(e.target.value); render(); };
+$("showLCFS").onchange = e => { S.showLCFS = e.target.checked; render(); };
+$("showTitle").onchange = e => { S.showTitle = e.target.checked; render(); };
+$("quantity").onchange = e => setQuantity(e.target.value);
+$("run").onchange = e => loadRun(e.target.value);
+$("record").onclick = startRecording;
+$("png").onclick = () => cv.toBlob(b => download(b, `${S.meta.run}_${S.q}_f${S.meta.frames[S.k]}.png`));
+document.addEventListener("keydown", e => {
+  if (!S.meta || ["INPUT", "SELECT"].includes(e.target.tagName) && e.target.type !== "range") return;
+  const big = e.shiftKey ? 10 : 1;
+  if (e.key === " ") { e.preventDefault(); S.playing ? pause() : play(); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); step(big); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); step(-big); }
+  else if (e.key === "[") $("setIn").click();
+  else if (e.key === "]") $("setOut").click();
+  else if (e.key === "Home") $("toIn").click();
+  else if (e.key === "End") $("toOut").click();
+  else if (e.key === "l" || e.key === "L") { $("loop").checked = !$("loop").checked; S.loop = $("loop").checked; }
+});
+
+// ------------------------------------------------------------------ start
+(async () => {
+  try {
+    await Promise.all([document.fonts.load(FONT), document.fonts.load(FONT_TITLE)]);
+    S.cmaps = await getJSON("colormaps.json");
+    for (const n of Object.keys(S.cmaps)) $("cmap").add(new Option(n, n));
+    setColormap(Object.keys(S.cmaps)[0]);
+    S.runs = await getJSON("../data/runs.json");
+    for (const r of S.runs) $("run").add(new Option(r, r));
+    const P = new URLSearchParams(location.search);
+    const want = P.get("run");
+    await loadRun(S.runs.includes(want) ? want : S.runs[0]);
+    if (P.get("q") && S.meta.quantities[P.get("q")]) { $("quantity").value = P.get("q"); await setQuantity(P.get("q")); }
+    // open on the poster frame (400 = 0.8 ms, saturated turbulence) unless ?frame= is given
+    const f0 = +(P.get("frame") ?? 400), k0 = S.meta.frames.indexOf(f0);
+    S.k = k0 >= 0 ? k0 : Math.min(S.meta.frames.length - 1, Math.floor(S.meta.frames.length / 2));
+    setFps(P.get("fps") ?? 15); render();
+  } catch (err) {
+    setStatus("error: " + err.message + " — start the viewer with ./view.sh (it needs a local web server)");
+    console.error(err);
+  }
+})();
+</script>
+</body>
+</html>
